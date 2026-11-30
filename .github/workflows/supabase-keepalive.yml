@@ -1,23 +1,42 @@
 name: Supabase Keepalive
 
 # Supabase's free tier auto-pauses a project after 7 days with no DB activity,
-# with no auto-resume. This pings the DB twice a week so it never goes idle
-# long enough to trigger that. (Same fix used for the DPWH-RCMED project, see
-# Memento notes — there it's a VM cron job; here it's a GitHub Actions cron
-# since this repo has no always-on host.)
+# and pinging cannot wake a project once it's paused (it must be restored from
+# the dashboard). This runs daily so a few failed runs still leave margin.
+#
+# It queries Postgres through Supabase's REST API (PostgREST) over HTTPS rather
+# than psql through the Supavisor pooler: the pooler path kept failing with
+# "tenant/user ... not found", and the REST path only needs the SUPABASE_URL /
+# SUPABASE_KEY secrets the CI workflow already uses.
+#
+# GitHub also disables scheduled workflows in public repos after 60 days with
+# no commits. The keepalive step below stops that from happening to this one.
 
 on:
   schedule:
-    - cron: "0 3 * * 1,4" # Mon & Thu 03:00 UTC
+    - cron: "0 3 * * *" # daily 03:00 UTC
   workflow_dispatch: {}
+
+permissions:
+  actions: write # needed by gh-workflow-keepalive
 
 jobs:
   ping:
-    name: Ping Supabase Postgres
+    name: Ping Supabase
     runs-on: ubuntu-latest
     steps:
-      - name: Install postgresql-client
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Query the database through the REST API
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 10 --retry-all-errors \
+            "${SUPABASE_URL%/}/rest/v1/core_material?select=id&limit=1" \
+            -H "apikey: $SUPABASE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_KEY"
+          echo
+          echo "Supabase responded OK"
 
-      - name: Run keepalive query
-        run: psql "${{ secrets.DATABASE_URL }}" -c "SELECT 1;"
+      - name: Keep this scheduled workflow from being auto-disabled
+        uses: liskin/gh-workflow-keepalive@v1
