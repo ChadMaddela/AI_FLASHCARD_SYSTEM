@@ -13,7 +13,7 @@ from .serializers import (
     UserSerializer, FlashcardSerializer, MaterialSerializer, MaterialCreateSerializer,
     RegisterSerializer, AdminUserSerializer, QuizSessionSerializer, QuizAttemptSerializer,
 )
-from .tasks import generate_flashcards_task
+from .tasks import dispatch_flashcard_generation
 from . import analytics
 from . import reports
 from . import pdf_reports
@@ -134,7 +134,7 @@ def teacher_upload_material(request):
         material.generation_status = Material.STATUS_PROCESSING
         material.save(update_fields=["generation_status"])
 
-        generate_flashcards_task.delay(material.id, generation_mode)
+        dispatch_flashcard_generation(material.id, generation_mode)
 
         return Response({
             "message": "Material uploaded. Flashcards are generating in the background.",

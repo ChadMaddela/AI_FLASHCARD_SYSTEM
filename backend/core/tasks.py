@@ -1,7 +1,11 @@
 import logging
 import mimetypes
+import threading
 import requests
 from celery import shared_task
+from django.conf import settings
+from django.db import connection as db_connection
+from kombu.exceptions import OperationalError
 from .models import Material, Flashcard
 from .ai_engine import generate_flashcards_from_text
 from .file_extraction import extract_images_from_bytes, downscale_image
@@ -123,3 +127,32 @@ def generate_flashcards_task(material_id, generation_mode):
         material.generation_status = Material.STATUS_FAILED
         material.generation_error = str(exc)[:2000]
         material.save(update_fields=["generation_status", "generation_error"])
+
+
+def _run_in_thread(material_id, generation_mode):
+    def target():
+        try:
+            generate_flashcards_task(material_id, generation_mode)
+        finally:
+            # Each thread gets its own DB connection; release it when done.
+            db_connection.close()
+
+    threading.Thread(target=target, name=f"flashcards-{material_id}").start()
+
+
+def dispatch_flashcard_generation(material_id, generation_mode):
+    """
+    Queues flashcard generation without blocking the request. Uses the Celery worker when one
+    is configured (settings.USE_CELERY_WORKER); otherwise, or if the broker turns out to be
+    unreachable, runs the task in a background thread in this process.
+    """
+    if settings.USE_CELERY_WORKER:
+        try:
+            generate_flashcards_task.delay(material_id, generation_mode)
+            return
+        except OperationalError:
+            logger.exception(
+                "Celery broker unreachable; generating flashcards for material %s in-process.",
+                material_id,
+            )
+    _run_in_thread(material_id, generation_mode)

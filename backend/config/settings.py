@@ -156,3 +156,13 @@ CELERY_TASK_TRACK_STARTED = True
 # test suite doesn't depend on a running Redis instance.
 CELERY_TASK_ALWAYS_EAGER = "pytest" in sys.modules
 CELERY_TASK_EAGER_PROPAGATES = True
+
+# Whether flashcard generation is handed to a Celery worker. Off when no broker
+# is configured outside local dev (e.g. a Render web service with no Redis):
+# generation then runs in a background thread inside the web process instead.
+# Force either way with USE_CELERY_WORKER=True/False.
+_use_celery_env = os.getenv("USE_CELERY_WORKER")
+if _use_celery_env is not None:
+    USE_CELERY_WORKER = _use_celery_env == "True"
+else:
+    USE_CELERY_WORKER = bool(os.getenv("CELERY_BROKER_URL")) or DEBUG or CELERY_TASK_ALWAYS_EAGER
