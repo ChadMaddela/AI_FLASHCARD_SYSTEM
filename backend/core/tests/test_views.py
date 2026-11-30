@@ -49,9 +49,14 @@ def authenticate(client, user):
 
 def test_list_materials(api_client, teacher_user):
     client = authenticate(api_client, teacher_user)
-    resp = client.get("/api/materials/")  # <-- corrected path
+    material = Material.objects.create(
+        title="Listed Material", content_text="Some text.", uploaded_by=teacher_user
+    )
+    resp = client.get("/api/materials/")
     assert resp.status_code == 200
-    assert "materials" in resp.data
+    # The endpoint returns a plain list of serialized materials.
+    assert isinstance(resp.data, list)
+    assert material.id in [m["id"] for m in resp.data]
 
 
 def test_teacher_upload_and_flashcards(api_client, teacher_user):
