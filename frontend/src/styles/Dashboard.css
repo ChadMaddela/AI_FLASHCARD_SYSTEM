@@ -501,6 +501,67 @@
   box-shadow: 0 6px 20px rgba(224, 86, 86, 0.3);
 }
 
+/* 3b. Delete-in-progress / exit animation states */
+fieldset.material-actions-row-layout {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.material-actions-row-layout .material-danger-delete-btn:disabled {
+  background: rgba(224, 86, 86, 0.18) !important;
+  color: #ff8a8a !important;
+  cursor: progress;
+  transform: none;
+  box-shadow: none;
+}
+
+.material-actions-row-layout:disabled > button:not(.material-danger-delete-btn) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.delete-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  border: 2px solid rgba(255, 107, 107, 0.3);
+  border-top-color: #ff6b6b;
+  border-radius: 50%;
+  animation: delete-spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+.hub-card.is-deleting {
+  animation: deleting-pulse 1.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.hub-card.is-removing {
+  animation: card-remove 0.35s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes delete-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes deleting-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(224, 86, 86, 0); }
+  50% { opacity: 0.7; box-shadow: 0 0 0 2px rgba(224, 86, 86, 0.35); }
+}
+
+@keyframes card-remove {
+  to { opacity: 0; transform: scale(0.94) translateY(-6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .delete-spinner { animation-duration: 1.6s; }
+  .hub-card.is-deleting { animation: none; opacity: 0.7; }
+  .hub-card.is-removing { animation: none; opacity: 0; }
+}
+
 /* 4. Handling Absent/Null Files Safely */
 .material-actions-row-layout .disabled-btn {
   background: #232a3b !important;

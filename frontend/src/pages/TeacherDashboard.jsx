@@ -16,6 +16,9 @@ const TeacherDashboard = () => {
   const [pageLoading, setPageLoading] = useState(true);
   const [alertModal, setAlertModal] = useState({ show: false, type: "success", title: "", message: "" });
   const [confirmModal, setConfirmModal] = useState({ show: false, materialId: null });
+  // Materials whose delete request is in flight, and ones playing the exit animation.
+  const [deletingIds, setDeletingIds] = useState(() => new Set());
+  const [removingIds, setRemovingIds] = useState(() => new Set());
 
   const { token, usernameState } = useContext(AuthContext);
   const navigate = useNavigate();
@@ -107,13 +110,26 @@ const TeacherDashboard = () => {
   const confirmDeleteMaterial = async () => {
     const materialId = confirmModal.materialId;
     setConfirmModal({ show: false, materialId: null });
+    if (materialId == null || deletingIds.has(materialId)) return;
+
+    const updateSet = (setter, op) =>
+      setter((prev) => {
+        const next = new Set(prev);
+        next[op](materialId);
+        return next;
+      });
+
+    updateSet(setDeletingIds, "add");
     try {
       await api.delete(`/materials/${materialId}/delete/`, {
         headers: { Authorization: `Bearer ${token}` },
       });
 
-      // Instantly optimize local UI state array
-      setMaterials(materials.filter((m) => m.id !== materialId));
+      // Play the exit animation, then drop the card from the list.
+      updateSet(setRemovingIds, "add");
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      setMaterials((prev) => prev.filter((m) => m.id !== materialId));
+      updateSet(setRemovingIds, "delete");
       setAlertModal({
         show: true, type: "success", title: "Material Deleted",
         message: "Material successfully removed from storage bucket.",
@@ -124,6 +140,8 @@ const TeacherDashboard = () => {
         show: true, type: "error", title: "Deletion Failed",
         message: err.response?.data?.error || "Server Error",
       });
+    } finally {
+      updateSet(setDeletingIds, "delete");
     }
   };
 
@@ -195,8 +213,15 @@ const TeacherDashboard = () => {
               </p>
             </div>
           ) : (
-            materials.map((m) => (
-              <div className="hub-card premium-clean-card" key={m.id}>
+            materials.map((m) => {
+              const isDeleting = deletingIds.has(m.id);
+              const isRemoving = removingIds.has(m.id);
+              return (
+              <div
+                className={`hub-card premium-clean-card${isDeleting ? " is-deleting" : ""}${isRemoving ? " is-removing" : ""}`}
+                key={m.id}
+                aria-busy={isDeleting}
+              >
                 <div className="card-question-text">
                   <p className="clean-title-heading">{m.title}</p>
                   {m.generation_status === "PROCESSING" && (
@@ -215,13 +240,20 @@ const TeacherDashboard = () => {
                 </div>
 
                 {/* Flat Single-Row Action Container */}
-                <div className="material-actions-row-layout">
+                <fieldset className="material-actions-row-layout" disabled={isDeleting}>
                   {/* 1. Delete Button (Far Left) */}
                   <button
                     onClick={() => triggerDeleteMaterial(m.id)}
                     className="material-danger-delete-btn"
                   >
-                    🗑️ Delete
+                    {isDeleting ? (
+                      <>
+                        <span className="delete-spinner" aria-hidden="true" />
+                        Deleting…
+                      </>
+                    ) : (
+                      "🗑️ Delete"
+                    )}
                   </button>
 
                   {/* 2. Stats Button */}
@@ -262,9 +294,10 @@ const TeacherDashboard = () => {
                   >
                     Quizzes
                   </button>
-                </div>
+                </fieldset>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
